@@ -1,0 +1,12 @@
+# Install PyTorch with CUDA first from the official selector:
+# https://pytorch.org/get-started/locally/
+#
+# Example format, verify current CUDA wheel before using:
+# pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu126
+
+ultralytics
+opencv-python
+numpy
+pandas
+tqdm
+pyyaml

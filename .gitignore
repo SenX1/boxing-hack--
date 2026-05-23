@@ -1,0 +1,6 @@
+data_outputs/
+review_clips/
+__pycache__/
+*.pyc
+*.pt
+*.mp4
