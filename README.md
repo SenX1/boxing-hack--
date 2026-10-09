@@ -1,80 +1,86 @@
-# Решение задачи Boxing Action Recognition от команды *Дудоня*
+# Boxing Action Recognition
 
-Репозиторий содержит решение для автоматического распознавания боксерских действий на видео. Итоговый пайплайн построен на базе ансамбля моделей и постобработки с подавлением немаксимумов (NMS).
+*Team Dudonya — 4th place in the competition*
 
-## Архитектура решения
+A multi-stage computer vision pipeline for detecting boxing actions in high-resolution video and classifying punch attributes.
 
-Решение состоит из следующих последовательных этапов:
-1. **Pose Extraction & Tracking:** Извлечение ключевых точек (keypoints) человека с помощью модели YOLOv11 Pose и трекера BotSort. Этот этап кэшируется для оптимизации времени работы.
-2. **Role Assignment:** Разделение бойцов на "красного" (red) и "синего" (blue) на основе анализа HSV-гистограмм областей детекции с последующим временным сглаживанием.
-3. **Feature Engineering:** Расчет кинематических признаков движения (углы суставов рук и плеч, скорости перемещения запястий, расстояния до ключевых зон оппонента).
-4. **Event Detector:** Ансамбль моделей на базе Temporal Convolutional Network (TCN), предсказывающий интервалы нанесения ударов.
-5. **Attribute Classifier:** Многоголовая полносвязная сеть (MLP) для классификации параметров удара: рука (hand), цель (target), тип удара (punch_type) и эффективность (effectiveness).
-6. **Postprocessing:** Применение фильтрации по порогу уверенности и алгоритма NMS (подавление дубликатов в окне 8 кадров).
+## Pipeline
 
----
+1. **Pose Extraction & Tracking**  
+   YOLOv11 Pose + BotSort are used to extract body keypoints and maintain fighter tracks.
 
-## Инструкция по воспроизведению тестового сабмита
+2. **Fighter Role Assignment**  
+   Red/blue fighter roles are determined using HSV color analysis of detection crops with temporal aggregation.
 
-Для проверки работы пайплайна без повторного прогона ресурсоемкого шага извлечения позы (YOLO) подготовлены сохраненные признаки и веса моделей.
+3. **Feature Engineering**  
+   The pipeline computes motion and geometry features including joint angles, wrist velocities, and distances to opponent target zones.
 
-### 1. Подготовка окружения
-Скрипты инференса автоматически используют CPU, если отсутствует графический ускоритель с поддержкой CUDA.
+4. **Event Detection**  
+   An ensemble of Temporal Convolutional Networks (TCN) predicts punch events for each fighter.
+
+5. **Attribute Classification**  
+   A multi-head MLP predicts:
+   - hand
+   - target
+   - punch type
+   - effectiveness
+
+6. **Postprocessing**  
+   Confidence filtering and Non-Maximum Suppression (NMS) are applied to remove duplicate detections.
+
+## Reproducing the Submission
+
+Install dependencies:
+
 ```bash
-cd colleague_gpu_pipeline
 pip install -r requirements_gpu.txt
 ```
 
-### 2. Загрузка весов и признаков
-1. Скачайте архив с весами моделей и кэшем тестовых признаков: [гугл диск](https://drive.google.com/file/d/1dFrj4BfuZWuFqawgPIGkCOH0Cv56iEfd/view?usp=sharing)
-2. Распакуйте содержимое архива в папку `colleague_gpu_pipeline/data_outputs/`. 
+Download the pretrained weights and cached test features from the provided Google Drive archive and extract them into:
 
-Структура папок должна выглядеть следующим образом:
-- `colleague_gpu_pipeline/data_outputs/models/` (файлы весов моделей `event_tcn_v2_all.pt`, `event_tcn_v2_fold0.pt`, и т.д.)
-- `colleague_gpu_pipeline/data_outputs/features_test_v2/` (кэшированные признаки тестовой выборки)
-
-### 3. Запуск инференса
-
-**Для операционных систем Windows:**
-Запустите скрипт из папки `colleague_gpu_pipeline`:
-```cmd
-./reproduce.bat
+```text
+data_outputs/
+├── models/
+└── features_test_v2/
 ```
 
-**Для операционных систем macOS / Linux:**
-Запустите скрипт из папки `colleague_gpu_pipeline`:
+Run:
+
 ```bash
 chmod +x reproduce.sh
 ./reproduce.sh
 ```
 
-Результат работы сохранится в файл `colleague_gpu_pipeline/submission_v2_ensemble_nms8_target58.csv` и будет полностью соответствовать отправленному решению.
+On Windows:
 
----
-
-## Обучение моделей с нуля
-
-**Внимание:** Полное воспроизведение всех стадий (начиная со сборки треков и детекции позы YOLOv11 на видео высокого разрешения) является вычислительно сложным процессом. Обучение и подготовка признаков могут занять значительное время (до нескольких часов в зависимости от производительности GPU).
-
-### Необходимая структура папок
-Для корректной работы скриптов подготовки данных и обучения, директории с исходными видеоматериалами и таблицами должны быть расположены на один уровень выше папки `colleague_gpu_pipeline/` согласно следующей схеме:
-
-```text
-├── train/                    # Таблицы train (videos.csv, punches.csv)
-├── test/                     # Таблицы test (videos.csv)
-├── бокс/                     # Папка с исходными видео первого источника
-├── Турнир Бокс/              # Папка с исходными видео второго источника
-├── Турнир Бокс 2/            # Папка с исходными видео третьего источника
-└── colleague_gpu_pipeline/   # Директория с решением и кодом пайплайна
+```cmd
+reproduce.bat
 ```
 
-### Порядок запуска сценариев обучения
-Если требуемая структура папок подготовлена, запустите скрипты из папки `colleague_gpu_pipeline/scripts/` в следующей последовательности:
-1. `02_extract_train.bat` — запуск YOLO Pose и BotSort трекинга на обучающей выборке.
-2. `03_assign_roles.bat` — цветовая разметка ролей бойцов.
-3. `09_rebuild_features_v2.bat` — генерация второй версии кинематических признаков.
-4. `10_train_event_v2_all.bat` — обучение финального детектора эвентов на всех турнирных данных.
-5. `11_train_event_v2_folds_optional.bat` — фолдовое обучение моделей для ансамблирования.
-6. `12_train_attr_v2_all.bat` — обучение классификатора атрибутов удара.
+The final submission will be written to:
 
-*Можно сделать проще и после 8 батника запустить run_v2_fast_no_pause.bat и после него 11+14 батники по очереди и прийти к тем результатам которые получились у нас. И обязательно не забываем про саму йолку в корне колег_гпу_пайплайн чтоб все работало*
+```text
+submission_v2_ensemble_nms8_target58.csv
+```
+
+## Training From Scratch
+
+Training the full pipeline requires the original competition videos and annotations.
+
+Main stages:
+
+```text
+02_extract_train.bat
+03_assign_roles.bat
+09_rebuild_features_v2.bat
+10_train_event_v2_all.bat
+11_train_event_v2_folds_optional.bat
+12_train_attr_v2_all.bat
+14_infer_v2_ensemble_optional.bat
+```
+
+Full pose extraction and feature generation can take several hours depending on GPU performance.
+
+## Tech Stack
+
+Python · PyTorch · YOLOv11 Pose · BotSort · OpenCV · TCN · MLP
